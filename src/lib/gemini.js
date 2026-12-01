@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { loadSettings } from './storage.js';
 
-const DEFAULT_TIMEOUT_MS = Number(process.env.ZIWEI_GEMINI_TIMEOUT_MS || 120_000);
+const DEFAULT_TIMEOUT_MS = Number(process.env.ZIWEI_GEMINI_TIMEOUT_MS || 180_000);
 
 function isFile(filePath) {
   try {
@@ -182,7 +182,7 @@ export async function detectGeminiStatus() {
 /**
  * Stream a response from local Gemini CLI (`@google/gemini-cli`) using the user's Google account.
  */
-export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
+export function askViaGeminiCli({ prompt, model = '', onChunk, onStatus, signal }) {
   return new Promise((resolve) => {
     const resolved = findGeminiCli();
     if (!resolved) {
@@ -290,6 +290,9 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
 
       if (ev.type === 'init' && ev.model) {
         detectedModel = ev.model;
+        if (typeof onStatus === 'function') {
+          onStatus(`已連線 ${ev.model}，正在思考命盤與流年脈絡…`);
+        }
       } else if (ev.type === 'message' && ev.role === 'assistant') {
         if (typeof ev.content === 'string') {
           if (ev.delta) {
@@ -329,6 +332,9 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
         stderrHead = (stderrHead + chunk).slice(0, 800);
       }
       stderrTail = (stderrTail + chunk).slice(-1200);
+      if (typeof onStatus === 'function' && /status 503|high demand|Retrying with backoff/i.test(chunk)) {
+        onStatus(`目前 ${detectedModel} 流量較高（503），Gemini CLI 正在自動重試中，請稍候…`);
+      }
     });
 
     const timer = setTimeout(() => {
@@ -523,7 +529,7 @@ export async function askViaGeminiApi({ systemInstruction, prompt, model, apiKey
 /**
  * Unified entry point that dispatches to Gemini CLI or Gemini API based on saved settings.
  */
-export async function askGemini({ systemInstruction, userPrompt, onChunk, signal }) {
+export async function askGemini({ systemInstruction, userPrompt, onChunk, onStatus, signal }) {
   const settings = loadSettings();
   if (settings.provider === 'gemini-api') {
     return askViaGeminiApi({
@@ -543,6 +549,7 @@ export async function askGemini({ systemInstruction, userPrompt, onChunk, signal
     prompt: combinedPrompt,
     model: requestedModel,
     onChunk,
+    onStatus,
     signal,
   });
 
@@ -557,10 +564,14 @@ export async function askGemini({ systemInstruction, userPrompt, onChunk, signal
   let lastResult = first;
   for (const fallbackModel of fallbacks) {
     if (signal?.aborted) break;
+    if (typeof onStatus === 'function') {
+      onStatus(`模型不可用（404），自動切換至 ${fallbackModel} 重試…`);
+    }
     lastResult = await askViaGeminiCli({
       prompt: combinedPrompt,
       model: fallbackModel,
       onChunk,
+      onStatus,
       signal,
     });
     if (lastResult.ok || !lastResult.isModelNotFound || lastResult.text) {

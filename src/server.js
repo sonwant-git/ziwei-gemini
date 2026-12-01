@@ -292,6 +292,7 @@ export function createAppServer() {
           systemInstruction: SYSTEM_INSTRUCTION,
           userPrompt,
           signal: ac.signal,
+          onStatus: (message) => sendEvent('status', { message }),
           onChunk: (chunk) => sendEvent('delta', { text: chunk }),
         });
 
