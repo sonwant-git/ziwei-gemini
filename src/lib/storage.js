@@ -46,8 +46,8 @@ function writeJson(filename, data, { restricted = false } = {}) {
 
 export const DEFAULT_SETTINGS = {
   provider: 'gemini-cli', // 'gemini-cli' | 'gemini-api'
-  cliModel: '', // empty = Gemini CLI default (uses user's Gemini Pro / Google account)
-  apiModel: 'gemini-2.5-flash',
+  cliModel: 'gemini-3.8-flash',
+  apiModel: 'gemini-3.8-flash',
   apiKey: '',
   language: 'zh-TW',
 };
