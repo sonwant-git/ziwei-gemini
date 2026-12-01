@@ -89,7 +89,7 @@ function serveStatic(reqPath, res) {
   const ext = path.extname(resolved).toLowerCase();
   res.writeHead(200, {
     'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+    'Cache-Control': 'no-cache',
   });
   fs.createReadStream(resolved).pipe(res);
 }

@@ -581,8 +581,24 @@ function renderSettingsView() {
   apiBadge.textContent = g.api.configured ? '已設定 Key' : '未設定';
   $('api-hint').textContent = g.api.hint;
 
-  $('input-cli-model').value = s.cliModel || '';
-  $('input-api-model').value = s.apiModel || 'gemini-2.5-flash';
+  const syncModelField = (selectId, customId, value) => {
+    const sel = $(selectId);
+    const custom = $(customId);
+    const val = value == null ? '' : String(value);
+    const hasOption = Array.from(sel.options).some((opt) => opt.value === val && val !== '__custom__');
+    if (hasOption) {
+      sel.value = val;
+      custom.classList.add('hidden');
+      custom.value = '';
+    } else {
+      sel.value = '__custom__';
+      custom.classList.remove('hidden');
+      custom.value = val;
+    }
+  };
+
+  syncModelField('input-cli-model', 'input-cli-model-custom', s.cliModel || '');
+  syncModelField('input-api-model', 'input-api-model-custom', s.apiModel || 'gemini-3.8-flash');
   $('settings-data-dir').textContent = state.dataDir;
 
   const list = $('settings-profile-list');
@@ -927,14 +943,29 @@ function bindEvents() {
     showToast('已更新 Gemini 狀態');
   });
 
+  const bindModelSelect = (selectId, customId) => {
+    $(selectId).addEventListener('change', (e) => {
+      const isCustom = e.target.value === '__custom__';
+      $(customId).classList.toggle('hidden', !isCustom);
+      if (isCustom) $(customId).focus();
+    });
+  };
+  bindModelSelect('input-cli-model', 'input-cli-model-custom');
+  bindModelSelect('input-api-model', 'input-api-model-custom');
+
+  const readModelValue = (selectId, customId) => {
+    const val = $(selectId).value;
+    return val === '__custom__' ? $(customId).value.trim() : val;
+  };
+
   $('btn-save-settings').addEventListener('click', async () => {
     const provider = document.querySelector('input[name="provider"]:checked')?.value || 'gemini-cli';
     const res = await api('/api/settings', {
       method: 'POST',
       body: JSON.stringify({
         provider,
-        cliModel: $('input-cli-model').value,
-        apiModel: $('input-api-model').value,
+        cliModel: readModelValue('input-cli-model', 'input-cli-model-custom'),
+        apiModel: readModelValue('input-api-model', 'input-api-model-custom'),
         apiKey: $('input-api-key').value.trim(),
       }),
     });
