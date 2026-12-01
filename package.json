@@ -1,0 +1,35 @@
+{
+  "name": "ziwei-gemini",
+  "version": "1.0.0",
+  "description": "紫微星語 (ZiWei Gemini)：原生整合 Gemini CLI（支援 Gemini Pro 帳號）與 Gemini API 的本機紫微斗數排盤與人生規劃助手，含互動網頁介面與 MCP Server。",
+  "type": "module",
+  "main": "src/server.js",
+  "bin": {
+    "ziwei-gemini": "src/cli.js",
+    "ziwei-gemini-mcp": "src/mcp-server.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "mcp": "node src/mcp-server.js",
+    "setup-gemini": "node src/setup-gemini.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "ziwei",
+    "ziwei-doushu",
+    "iztro",
+    "gemini",
+    "gemini-cli",
+    "mcp",
+    "紫微斗數"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "iztro": "^2.5.0",
+    "zod": "^3.24.2"
+  }
+}

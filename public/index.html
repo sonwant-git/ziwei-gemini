@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>紫微星語 ZiWei Gemini — 本機紫微斗數與 Gemini 人生規劃助手</title>
+    <meta
+      name="description"
+      content="原生整合 Gemini CLI（支援 Gemini Pro 帳號）與 Gemini API 的本機紫微斗數排盤與人生規劃助手，資料完全儲存於本機。"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-seal" aria-hidden="true">星</span>
+          <div>
+            <h1 class="brand-title">紫微星語</h1>
+            <p class="brand-sub">本機紫微排盤 · Gemini 規劃助手</p>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" aria-label="主要導覽">
+          <button class="nav-tab is-active" data-view="overview" id="tab-overview">命盤總覽</button>
+          <button class="nav-tab" data-view="timeline" id="tab-timeline">大限與流年</button>
+          <button class="nav-tab" data-view="journal" id="tab-journal">我的準備與紀錄</button>
+          <button class="nav-tab" data-view="settings" id="tab-settings">AI 與資料設定</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <div class="profile-picker">
+            <select id="profile-select" aria-label="選擇命盤人物"></select>
+            <button class="btn btn-secondary btn-sm" id="btn-new-profile">＋ 新增命盤</button>
+          </div>
+          <button class="status-chip" id="gemini-status-chip" title="檢視 Gemini 連線設定">
+            <span class="status-dot"></span>
+            <span id="gemini-status-label">檢查 Gemini…</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Empty Onboarding State -->
+      <section id="empty-state" class="empty-hero hidden">
+        <div class="empty-card">
+          <div class="empty-seal">紫微</div>
+          <h2>建立你的第一份本機命盤</h2>
+          <p class="empty-desc">
+            「紫微星語」使用開源排盤引擎 <code>iztro</code> 在你的電腦上即時計算命盤，並串接本機
+            <strong>Gemini CLI（支援 Gemini Pro 帳號）</strong>或 Gemini API 協助解讀。所有出生資料與筆記皆只存於本機。
+          </p>
+          <div class="empty-actions">
+            <button class="btn btn-primary" id="btn-empty-create">輸入出生資料開始排盤</button>
+            <button class="btn btn-secondary" id="btn-empty-settings">先檢查 Gemini 連線</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 1: Overview -->
+      <section id="view-overview" class="view-section hidden">
+        <div class="overview-banner">
+          <div class="banner-meta">
+            <div class="banner-name-row">
+              <h2 id="chart-owner-name">—</h2>
+              <span class="tag tag-gold" id="chart-five-elements">—</span>
+              <span class="tag tag-stone" id="chart-soul-body">—</span>
+            </div>
+            <p class="banner-dates" id="chart-dates-line">—</p>
+          </div>
+
+          <div class="year-control" aria-label="年份切換">
+            <div class="year-buttons">
+              <button class="btn btn-ghost btn-sm" id="btn-prev-year">← 上一年</button>
+              <button class="btn btn-secondary btn-sm" id="btn-this-year">今年</button>
+              <button class="btn btn-ghost btn-sm" id="btn-next-year">下一年 →</button>
+            </div>
+            <div class="year-display">
+              <span class="year-number" id="active-year-number">2026</span>
+              <span class="year-age" id="active-year-age">虛歲 — 歲</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="horoscope-strip">
+          <div class="strip-item">
+            <span class="strip-label">當前大限</span>
+            <strong id="strip-decadal">—</strong>
+            <span class="strip-sub" id="strip-decadal-mutagen">—</span>
+          </div>
+          <div class="strip-divider"></div>
+          <div class="strip-item">
+            <span class="strip-label">所選流年</span>
+            <strong id="strip-yearly">—</strong>
+            <span class="strip-sub" id="strip-yearly-mutagen">—</span>
+          </div>
+          <div class="strip-actions">
+            <div class="segmented" role="group" aria-label="顯示模式">
+              <button class="seg-btn is-active" data-mode="domains" id="btn-mode-domains">生活範疇</button>
+              <button class="seg-btn" data-mode="grid" id="btn-mode-grid">傳統十二宮</button>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btn-open-ask-general">請 Gemini 綜合分析</button>
+          </div>
+        </div>
+
+        <!-- Mode A: 12 Life Domains -->
+        <div id="domains-grid" class="domains-grid"></div>
+
+        <!-- Mode B: Traditional 4x4 Zi Wei Square Grid -->
+        <div id="traditional-grid-wrap" class="traditional-wrap hidden">
+          <p class="grid-hint">點選任一宮位可高亮「三方四正」（本宮、對宮、三合宮）並直接請 Gemini 解讀。</p>
+          <div id="traditional-grid" class="traditional-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Timeline -->
+      <section id="view-timeline" class="view-section hidden">
+        <div class="section-header">
+          <div>
+            <h2>人生大限與十年流年時間軸</h2>
+            <p class="section-sub">掌握每個十年階段的重心與近十年流年節奏，提前為重要轉折做好準備。</p>
+          </div>
+        </div>
+
+        <h3 class="sub-heading">人生大限（每十年一階段）</h3>
+        <div id="decades-rail" class="decades-rail"></div>
+
+        <h3 class="sub-heading">流年走勢與年度準備</h3>
+        <div id="annual-timeline" class="annual-timeline"></div>
+      </section>
+
+      <!-- VIEW 3: Journal & Preps -->
+      <section id="view-journal" class="view-section hidden">
+        <div class="section-header">
+          <div>
+            <h2>我的準備清單與 AI 問答紀錄</h2>
+            <p class="section-sub">把分析轉化為具體行動；下次再提問時，Gemini 會參考你已完成與進行中的準備項目。</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary btn-sm" id="btn-add-prep-manual">＋ 手動新增準備</button>
+            <button class="btn btn-primary btn-sm" id="btn-export-md">匯出 Markdown 報告</button>
+          </div>
+        </div>
+
+        <div class="journal-layout">
+          <div class="journal-col">
+            <div class="col-header">
+              <h3>我的準備清單</h3>
+              <span class="count-badge" id="prep-count">0 項</span>
+            </div>
+            <div id="prep-list" class="prep-list"></div>
+          </div>
+
+          <div class="journal-col">
+            <div class="col-header">
+              <h3>Gemini 問答紀錄</h3>
+              <span class="count-badge" id="memory-count">0 筆</span>
+            </div>
+            <div id="memory-list" class="memory-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Settings -->
+      <section id="view-settings" class="view-section hidden">
+        <div class="section-header">
+          <div>
+            <h2>AI 引擎與本機資料設定</h2>
+            <p class="section-sub">優先使用本機 Gemini CLI（以你的 Google / Gemini Pro 帳號登入，免付 API 費），亦可選用 Gemini API Key。</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-recheck-gemini">重新偵測 Gemini 狀態</button>
+        </div>
+
+        <div class="settings-grid">
+          <div class="panel">
+            <h3>1. 選擇 Gemini 串接方式</h3>
+            <div class="provider-options">
+              <label class="provider-card" id="card-provider-cli">
+                <input type="radio" name="provider" value="gemini-cli" />
+                <div class="provider-body">
+                  <div class="provider-title-row">
+                    <strong>Gemini CLI（推薦：使用你的 Gemini Pro 帳號）</strong>
+                    <span class="pill" id="cli-badge">檢查中…</span>
+                  </div>
+                  <p class="provider-hint" id="cli-hint">—</p>
+                </div>
+              </label>
+
+              <label class="provider-card" id="card-provider-api">
+                <input type="radio" name="provider" value="gemini-api" />
+                <div class="provider-body">
+                  <div class="provider-title-row">
+                    <strong>Gemini API Key（Google AI Studio）</strong>
+                    <span class="pill" id="api-badge">檢查中…</span>
+                  </div>
+                  <p class="provider-hint" id="api-hint">—</p>
+                </div>
+              </label>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="input-cli-model">Gemini CLI 指定模型（留空則使用 CLI 預設）</label>
+                <select id="input-cli-model">
+                  <option value="">自動（使用 Gemini CLI 預設模型）</option>
+                  <option value="gemini-2.5-pro">gemini-2.5-pro（深度分析）</option>
+                  <option value="gemini-2.5-flash">gemini-2.5-flash（快速回應）</option>
+                  <option value="gemini-3-pro">gemini-3-pro（若帳號支援）</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="input-api-model">Gemini API 模型</label>
+                <select id="input-api-model">
+                  <option value="gemini-2.5-flash">gemini-2.5-flash（快速穩定）</option>
+                  <option value="gemini-2.5-pro">gemini-2.5-pro（深度分析）</option>
+                </select>
+              </div>
+
+              <div class="form-field form-field-full">
+                <label for="input-api-key">Gemini API Key（選填，僅儲存於本機，權限 0600）</label>
+                <div class="input-row">
+                  <input
+                    type="password"
+                    id="input-api-key"
+                    placeholder="輸入新的 API Key（若已儲存可留空維持不變）"
+                    autocomplete="off"
+                  />
+                  <button class="btn btn-ghost btn-sm" id="btn-clear-apikey" type="button">清除已存 Key</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-footer">
+              <button class="btn btn-primary" id="btn-save-settings">儲存 AI 設定</button>
+              <span class="save-msg" id="settings-save-msg"></span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>2. 已儲存的命盤資料</h3>
+            <p class="panel-desc">資料儲存路徑：<code id="settings-data-dir">—</code></p>
+            <div id="settings-profile-list" class="settings-profile-list"></div>
+
+            <div class="mcp-tip-box">
+              <h4>在終端機直接用 Gemini CLI 對話（MCP）</h4>
+              <p>執行一次以下指令，即可將本工具註冊為 Gemini CLI 的 MCP Server：</p>
+              <pre><code>npm run setup-gemini</code></pre>
+              <p class="small-note">完成後在終端機開啟 <code>gemini</code>，就能直接請 Gemini 排盤、查流年或開啟本機網頁。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Gemini Consultation Drawer -->
+    <aside id="ask-drawer" class="drawer hidden" aria-label="Gemini 命盤分析">
+      <div class="drawer-backdrop" id="drawer-backdrop"></div>
+      <div class="drawer-panel">
+        <div class="drawer-header">
+          <div>
+            <span class="drawer-kicker" id="drawer-kicker">2026 年 · 命宮</span>
+            <h3 id="drawer-title">請 Gemini 分析</h3>
+          </div>
+          <button class="btn-icon" id="btn-close-drawer" aria-label="關閉分析面板">✕</button>
+        </div>
+
+        <div class="drawer-body">
+          <div class="focus-summary" id="drawer-focus-summary"></div>
+
+          <div class="quick-prompts" id="drawer-quick-prompts"></div>
+
+          <form id="ask-form" class="ask-form">
+            <textarea
+              id="ask-input"
+              rows="3"
+              placeholder="用日常說話提問，例如：今年適不適合轉職？或是我該怎麼準備明年的計畫？"
+              required
+            ></textarea>
+            <div class="ask-form-actions">
+              <span class="ask-provider-note" id="ask-provider-note">使用 Gemini CLI 分析</span>
+              <div class="ask-btn-group">
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-stop-ask">停止</button>
+                <button type="submit" class="btn btn-primary btn-sm" id="btn-submit-ask">送出分析</button>
+              </div>
+            </div>
+          </form>
+
+          <div id="ask-status" class="ask-status hidden"></div>
+          <div id="ask-output" class="ask-output markdown-body"></div>
+          <div id="ask-suggestions" class="ask-suggestions hidden"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- New / Edit Profile Modal -->
+    <div id="profile-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-backdrop" id="modal-backdrop"></div>
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="modal-title">新增出生資料</h3>
+          <button class="btn-icon" id="btn-close-modal" aria-label="關閉視窗">✕</button>
+        </div>
+        <form id="profile-form" class="modal-form">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="f-name">稱呼</label>
+              <input type="text" id="f-name" placeholder="例如：我自己、小明" required maxlength="40" />
+            </div>
+            <div class="form-field">
+              <label for="f-relation">關係</label>
+              <select id="f-relation">
+                <option value="self">本人</option>
+                <option value="family">家人</option>
+                <option value="friend">朋友</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="f-calendar">曆法</label>
+              <select id="f-calendar">
+                <option value="solar">陽曆（西曆 / 國曆）</option>
+                <option value="lunar">農曆（陰曆）</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="f-gender">性別</label>
+              <select id="f-gender">
+                <option value="男">男</option>
+                <option value="女">女</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="f-date">出生日期（YYYY-MM-DD）</label>
+              <input type="date" id="f-date" value="1992-05-18" required />
+            </div>
+            <div class="form-field">
+              <label for="f-time">出生時辰</label>
+              <select id="f-time"></select>
+            </div>
+          </div>
+          <label class="checkbox-row hidden" id="row-leap-month">
+            <input type="checkbox" id="f-leap" />
+            <span>此農曆月份為閏月</span>
+          </label>
+          <p class="form-error hidden" id="profile-form-error"></p>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" id="btn-cancel-modal">取消</button>
+            <button type="submit" class="btn btn-primary">儲存並排盤</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Manual Prep Modal -->
+    <div id="prep-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="prep-modal-title">
+      <div class="modal-backdrop" id="prep-modal-backdrop"></div>
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="prep-modal-title">新增準備項目</h3>
+          <button class="btn-icon" id="btn-close-prep-modal" aria-label="關閉視窗">✕</button>
+        </div>
+        <form id="prep-form" class="modal-form">
+          <div class="form-grid">
+            <div class="form-field form-field-full">
+              <label for="p-title">標題</label>
+              <input type="text" id="p-title" placeholder="例如：整理今年專案作品集" required maxlength="120" />
+            </div>
+            <div class="form-field">
+              <label for="p-year">目標年份</label>
+              <input type="number" id="p-year" min="1950" max="2100" required />
+            </div>
+            <div class="form-field">
+              <label for="p-domain">生活範疇</label>
+              <select id="p-domain"></select>
+            </div>
+            <div class="form-field form-field-full">
+              <label for="p-reason">理由（選填）</label>
+              <input type="text" id="p-reason" placeholder="為什麼想提前準備這件事？" />
+            </div>
+            <div class="form-field form-field-full">
+              <label for="p-steps">具體做法</label>
+              <textarea id="p-steps" rows="2" placeholder="拆解成 1-2 個容易開始的步驟"></textarea>
+            </div>
+            <div class="form-field form-field-full">
+              <label for="p-benefit">預期幫助（選填）</label>
+              <input type="text" id="p-benefit" placeholder="完成後對未來決策有什麼幫助？" />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" id="btn-cancel-prep-modal">取消</button>
+            <button type="submit" class="btn btn-primary">加入我的準備</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
