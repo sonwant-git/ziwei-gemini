@@ -35,9 +35,14 @@ export function findGeminiCli() {
       const cmd = path.join(dir, 'gemini.cmd');
       if (isFile(cmd)) {
         // Prefer running the underlying node entry point directly to avoid cmd.exe quoting issues
-        const bundleEntry = path.join(dir, 'node_modules', '@google', 'gemini-cli', 'dist', 'index.js');
-        if (isFile(bundleEntry)) {
-          return { cmd: process.execPath, pre: [bundleEntry] };
+        const candidates = [
+          path.join(dir, 'node_modules', '@google', 'gemini-cli', 'bundle', 'gemini.js'),
+          path.join(dir, 'node_modules', '@google', 'gemini-cli', 'dist', 'index.js'),
+        ];
+        for (const entry of candidates) {
+          if (isFile(entry)) {
+            return { cmd: process.execPath, pre: [entry] };
+          }
         }
         return { cmd: 'cmd.exe', pre: ['/d', '/s', '/c', cmd] };
       }
@@ -220,6 +225,7 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
     let rawPlainText = '';
     let sawJsonEvent = false;
     let detectedModel = model || 'auto';
+    let stderrHead = '';
     let stderrTail = '';
     let finished = false;
 
@@ -316,6 +322,9 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
     });
 
     child.stderr.on('data', (chunk) => {
+      if (stderrHead.length < 800) {
+        stderrHead = (stderrHead + chunk).slice(0, 800);
+      }
       stderrTail = (stderrTail + chunk).slice(-1200);
     });
 
@@ -353,13 +362,20 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
           text: fullText.trim(),
         });
       } else {
+        const combinedErr = `${stderrHead}\n${stderrTail}`;
+        const isModelNotFound =
+          /\b404\b|NOT_FOUND|Requested entity was not found|model.*not found/i.test(combinedErr);
+
         let hint = 'Gemini CLI 暫時無法回應。';
-        if (/auth|login|credential|unauthenticated|401/i.test(stderrTail)) {
+        if (/auth|login|credential|unauthenticated|401/i.test(combinedErr)) {
           hint = 'Gemini CLI 尚未登入或授權已過期，請在終端機執行 gemini 重新以 Google 帳號登入。';
-        } else if (/quota|rate|429|resource_exhausted/i.test(stderrTail)) {
+        } else if (/quota|rate|429|resource_exhausted/i.test(combinedErr)) {
           hint = '目前 Gemini 額度已達上限，請稍後再試，或在設定中切換較輕量的模型（如 gemini-2.5-flash）。';
-        } else if (stderrTail.trim()) {
-          hint = `Gemini CLI 回傳錯誤：${stderrTail.trim().slice(-240)}`;
+        } else if (isModelNotFound) {
+          hint =
+            'Gemini CLI 回傳 404（找不到模型或目前帳號無此模型權限）。請在「AI 與資料設定」改選 gemini-2.5-flash 或 gemini-2.5-pro，或在終端機更新 Gemini CLI（npm install -g @google/gemini-cli@latest）並執行 gemini 檢查 /model 與 /auth。';
+        } else if (stderrHead.trim()) {
+          hint = `Gemini CLI 回傳錯誤：${stderrHead.trim().slice(0, 260)}`;
         }
         cleanupAndResolve({
           ok: false,
@@ -367,6 +383,7 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
           model: detectedModel,
           text: fullText.trim(),
           error: hint,
+          isModelNotFound,
         });
       }
     });
@@ -516,10 +533,32 @@ export async function askGemini({ systemInstruction, userPrompt, onChunk, signal
 
   // Gemini CLI mode combines system instruction and user prompt cleanly
   const combinedPrompt = `${systemInstruction}\n\n---\n\n${userPrompt}`;
-  return askViaGeminiCli({
+  const requestedModel = (settings.cliModel || '').trim();
+  const first = await askViaGeminiCli({
     prompt: combinedPrompt,
-    model: settings.cliModel,
+    model: requestedModel,
     onChunk,
     signal,
   });
+
+  if (first.ok || !first.isModelNotFound || first.text || signal?.aborted) {
+    return first;
+  }
+
+  // Automatically fall back to stable Gemini 2.5 models if default/preview model returns 404
+  const fallbacks = ['gemini-2.5-flash', 'gemini-2.5-pro'].filter((m) => m !== requestedModel);
+  let lastResult = first;
+  for (const fallbackModel of fallbacks) {
+    if (signal?.aborted) break;
+    lastResult = await askViaGeminiCli({
+      prompt: combinedPrompt,
+      model: fallbackModel,
+      onChunk,
+      signal,
+    });
+    if (lastResult.ok || !lastResult.isModelNotFound || lastResult.text) {
+      return lastResult;
+    }
+  }
+  return lastResult;
 }
