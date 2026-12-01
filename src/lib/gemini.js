@@ -196,7 +196,10 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
       return;
     }
 
-    const args = ['-p', '', '--output-format', 'stream-json'];
+    const useStdin = resolved.cmd === 'cmd.exe' || prompt.length > 24_000;
+    const args = useStdin
+      ? ['--output-format', 'stream-json']
+      : ['-p', prompt, '--output-format', 'stream-json'];
     if (model && model.trim()) {
       args.push('-m', model.trim());
     }
@@ -206,7 +209,7 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
       child = spawn(resolved.cmd, [...resolved.pre, ...args], {
         cwd: os.tmpdir(),
         env: buildCliChildEnv(),
-        stdio: ['pipe', 'pipe', 'pipe'],
+        stdio: [useStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         windowsHide: true,
       });
     } catch (err) {
@@ -309,7 +312,7 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
 
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    child.stdin.on('error', () => {});
+    if (child.stdin) child.stdin.on('error', () => {});
 
     child.stdout.on('data', (chunk) => {
       buf += chunk;
@@ -330,12 +333,13 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
 
     const timer = setTimeout(() => {
       killChild();
+      const detail = stderrHead.trim() ? `（輸出：${stderrHead.trim().slice(0, 180)}）` : '';
       cleanupAndResolve({
         ok: false,
         provider: 'gemini-cli',
         model: detectedModel,
         text: fullText,
-        error: 'Gemini CLI 回應時間過長，已自動停止，請稍後再試。',
+        error: `Gemini CLI 回應時間過長，已自動停止，請稍後再試。${detail}`,
       });
     }, DEFAULT_TIMEOUT_MS);
 
@@ -370,10 +374,10 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
         if (/auth|login|credential|unauthenticated|401/i.test(combinedErr)) {
           hint = 'Gemini CLI 尚未登入或授權已過期，請在終端機執行 gemini 重新以 Google 帳號登入。';
         } else if (/quota|rate|429|resource_exhausted/i.test(combinedErr)) {
-          hint = '目前 Gemini 額度已達上限，請稍後再試，或在設定中切換較輕量的模型（如 gemini-2.5-flash）。';
+          hint = '目前 Gemini 額度已達上限，請稍後再試，或在設定中切換較輕量的模型（如 gemini-3.8-flash）。';
         } else if (isModelNotFound) {
           hint =
-            'Gemini CLI 回傳 404（找不到模型或目前帳號無此模型權限）。請在「AI 與資料設定」改選 gemini-2.5-flash 或 gemini-2.5-pro，或在終端機更新 Gemini CLI（npm install -g @google/gemini-cli@latest）並執行 gemini 檢查 /model 與 /auth。';
+            'Gemini CLI 回傳 404（找不到模型或目前帳號無此模型權限）。請在「AI 與資料設定」改選 gemini-4-hydrogen、gemini-3.8-flash 或「自動」，或在終端機更新 Gemini CLI（npm install -g @google/gemini-cli@latest）。';
         } else if (stderrHead.trim()) {
           hint = `Gemini CLI 回傳錯誤：${stderrHead.trim().slice(0, 260)}`;
         }
@@ -388,11 +392,12 @@ export function askViaGeminiCli({ prompt, model = '', onChunk, signal }) {
       }
     });
 
-    // Write the full prompt over stdin to avoid OS command-line length limits
-    try {
-      child.stdin.end(prompt);
-    } catch {
-      // handled by close/error
+    if (useStdin && child.stdin) {
+      try {
+        child.stdin.end(`${prompt}\n`);
+      } catch {
+        // handled by close/error
+      }
     }
   });
 }
