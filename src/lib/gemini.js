@@ -545,8 +545,8 @@ export async function askGemini({ systemInstruction, userPrompt, onChunk, signal
     return first;
   }
 
-  // Automatically fall back to known models if requested/default model returns 404
-  const fallbacks = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'].filter(
+  // Automatically fall back to current Gemini models if requested/default model returns 404
+  const fallbacks = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'].filter(
     (m) => m !== requestedModel
   );
   let lastResult = first;

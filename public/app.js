@@ -597,8 +597,8 @@ function renderSettingsView() {
     }
   };
 
-  syncModelField('input-cli-model', 'input-cli-model-custom', s.cliModel || '');
-  syncModelField('input-api-model', 'input-api-model-custom', s.apiModel || 'gemini-3.8-flash');
+  syncModelField('input-cli-model', 'input-cli-model-custom', s.cliModel ?? 'gemini-4-hydrogen');
+  syncModelField('input-api-model', 'input-api-model-custom', s.apiModel || 'gemini-4-hydrogen');
   $('settings-data-dir').textContent = state.dataDir;
 
   const list = $('settings-profile-list');

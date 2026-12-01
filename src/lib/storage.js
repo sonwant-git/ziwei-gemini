@@ -46,8 +46,8 @@ function writeJson(filename, data, { restricted = false } = {}) {
 
 export const DEFAULT_SETTINGS = {
   provider: 'gemini-cli', // 'gemini-cli' | 'gemini-api'
-  cliModel: 'gemini-3.8-flash',
-  apiModel: 'gemini-3.8-flash',
+  cliModel: 'gemini-4-hydrogen',
+  apiModel: 'gemini-4-hydrogen',
   apiKey: '',
   language: 'zh-TW',
 };
